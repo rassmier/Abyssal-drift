@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ABYSSAL DRIFT — Deep-Sea Descent</title>
+<style>
+  :root{
+    --deep0:#00040a;
+    --deep1:#001a2e;
+    --deep2:#003049;
+    --cyan:#2be9d6;
+    --cyan-dim:#127870;
+    --magenta:#ff3d7f;
+    --amber:#ffbe3d;
+    --coral:#ff5c5c;
+    --ink:#d4f7f2;
+    --muted:#7ab5ad;
+    --font-head:'Segoe UI', 'Trebuchet MS', system-ui, sans-serif;
+    --font-ui:'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  *{ box-sizing:border-box; }
+  html,body{
+    margin:0; padding:0; height:100%; width:100%;
+    background:#000208; overflow:hidden;
+    font-family:var(--font-ui); color:var(--ink);
+    -webkit-user-select:none; user-select:none; touch-action:none;
+  }
+  #stage{
+    position:relative; width:100vw; height:100vh;
+    display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at 50% 25%, #021826 0%, #000308 72%);
+  }
+  #frame{
+    position:relative;
+    width:min(100vw, calc(100vh * 16 / 9));
+    height:min(100vh, calc(100vw * 9 / 16));
+    box-shadow:0 0 0 1px rgba(43,233,214,0.22), 0 18px 50px rgba(0,0,0,0.85);
+    border-radius:6px; overflow:hidden;
+    background:#000a14;
+  }
+  canvas{ display:block; width:100%; height:100%; }
+
+  /* Top-right quick utility buttons (Sound + Pause) */
+  #hudBtns{
+    position:absolute; top:10px; right:12px; z-index:16;
+    display:flex; gap:6px;
+  }
+  .mini-btn{
+    width:30px; height:30px; border-radius:6px;
+    background:rgba(0,14,24,0.82); border:1px solid rgba(43,233,214,0.35);
+    color:var(--ink); font-size:13px; cursor:pointer;
+    display:grid; place-items:center; transition:border-color .15s, color .15s;
+  }
+  .mini-btn:hover{ border-color:var(--cyan); color:var(--cyan); }
+
+  /* Overlays */
+  .overlay{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    background:rgba(0,5,12,0.88); overflow-y:auto;
+    text-align:center; padding:18px; z-index:20; gap:10px;
+  }
+  .hidden{ display:none !important; }
+
+  .title{
+    font-family:var(--font-head); font-weight:800;
+    font-size:clamp(30px, 6.2vw, 54px); letter-spacing:6px;
+    color:var(--ink);
+    text-shadow:0 0 18px rgba(43,233,214,0.55);
+    margin:0;
+  }
+  .subtitle{
+    font-size:12px; font-weight:700; letter-spacing:4px;
+    color:var(--cyan); opacity:0.9; margin:0; text-transform:uppercase;
+  }
+  .lore{
+    max-width:480px; font-size:13.5px; line-height:1.55; color:#9cdad2; margin:4px 0;
+  }
+  .btn-row{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:4px; }
+  .btn{
+    font-family:var(--font-head); font-weight:700; font-size:15px; letter-spacing:2.5px;
+    padding:11px 28px; background:rgba(43,233,214,0.1);
+    border:1.5px solid var(--cyan); color:var(--cyan);
+    cursor:pointer; border-radius:4px; text-transform:uppercase;
+    transition:background .15s, color .15s, transform .12s;
+  }
+  .btn:hover, .btn:focus-visible{ background:var(--cyan); color:#00121a; transform:translateY(-1px); }
+  .btn.secondary{ background:transparent; border-color:#49757a; color:#a4d1cb; }
+  .btn.secondary:hover{ background:#49757a; color:#001018; }
+
+  .manual-grid{
+    display:grid; grid-template-columns:repeat(2, minmax(190px, 270px));
+    gap:10px; text-align:left; margin:4px 0;
+  }
+  @media (max-width:600px){ .manual-grid{ grid-template-columns:1fr; } }
+  .manual-card{
+    background:rgba(2,20,32,0.85); border:1px solid rgba(43,233,214,0.22);
+    border-radius:8px; padding:10px 12px; font-size:12.5px; line-height:1.45; color:#9bd6ce;
+  }
+  .manual-card h3{
+    margin:0 0 5px; font-size:11.5px; letter-spacing:2px; color:var(--amber); text-transform:uppercase;
+  }
+  .manual-card kbd{
+    background:#032630; border:1px solid #1b5e60; padding:1px 5px; border-radius:3px;
+    color:var(--ink); font-size:11px; font-family:inherit;
+  }
+
+  .statline{ font-size:13.5px; font-weight:600; letter-spacing:1.8px; color:var(--amber); }
+  .stat-grid{
+    display:grid; grid-template-columns:repeat(3, minmax(110px, 145px));
+    gap:10px; margin:6px 0 8px;
+  }
+  .stat-box{
+    background:rgba(2,22,34,0.85); border:1px solid rgba(43,233,214,0.22);
+    border-radius:8px; padding:9px 10px;
+  }
+  .stat-lbl{ font-size:10px; letter-spacing:1.5px; color:var(--muted); text-transform:uppercase; }
+  .stat-val{ font-size:20px; font-weight:800; color:var(--ink); margin-top:2px; }
+
+  /* Touch Controls */
+  #touchLayer{ position:absolute; inset:0; z-index:15; pointer-events:none; display:none; }
+  .stick-zone, .fire-zone, .sonar-zone{ position:absolute; bottom:18px; pointer-events:auto; }
+  .stick-zone{ left:18px; width:112px; height:112px; }
+  .stick-base{
+    position:absolute; inset:0; border-radius:50%;
+    background:rgba(43,233,214,0.08); border:1px solid rgba(43,233,214,0.35);
+  }
+  .stick-nub{
+    position:absolute; width:46px; height:46px; border-radius:50%;
+    background:rgba(43,233,214,0.3); border:1px solid rgba(43,233,214,0.75);
+    left:33px; top:33px;
+  }
+  .fire-zone{
+    right:20px; width:78px; height:78px; border-radius:50%;
+    background:rgba(255,61,127,0.16); border:1.5px solid rgba(255,61,127,0.65);
+    display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700; letter-spacing:2px; color:var(--magenta);
+  }
+  .sonar-zone{
+    right:108px; bottom:24px; width:60px; height:60px; border-radius:50%;
+    background:rgba(43,233,214,0.14); border:1.5px solid rgba(43,233,214,0.6);
+    display:flex; align-items:center; justify-content:center;
+    font-size:10px; font-weight:700; letter-spacing:1px; color:var(--cyan);
+  }
+  @media (pointer:coarse){ #touchLayer{ display:block; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="frame">
+    <canvas id="game" width="960" height="540"></canvas>
+
+    <div id="hudBtns" class="hidden">
+      <button class="mini-btn" id="muteBtn" title="Toggle Sound (M)">🔊</button>
+      <button class="mini-btn" id="pauseBtn" title="Pause (P / Esc)">⏸</button>
+    </div>
+
+    <div id="touchLayer">
+      <div class="stick-zone" id="stickZone">
+        <div class="stick-base"></div>
+        <div class="stick-nub" id="stickNub"></div>
+      </div>
+      <div class="sonar-zone" id="sonarZone">SONAR</div>
+      <div class="fire-zone" id="fireZone">FIRE</div>
+    </div>
+
+    <!-- TITLE SCREEN -->
+    <div class="overlay" id="titleScreen">
+      <p class="subtitle">BIOLUMINESCENT DEEP-SEA DESCENT</p>
+      <h1 class="title">ABYSSAL DRIFT</h1>
+      <p class="lore">Pilot your deep-sea research submarine down the Hadal Trench. Navigate narrow volcanic rock walls, fire plasma torpedoes, clear incoming fire with your Sonar Pulse, and target the glowing weak organs of colossal apex predators.</p>
+      <div class="btn-row">
+        <button class="btn" id="startBtn">Descend</button>
+        <button class="btn secondary" id="howBtn">Field Manual</button>
+      </div>
+      <div class="statline" id="titleHigh">BEST SCORE 0 · DEEPEST 0m</div>
+    </div>
+
+    <!-- FIELD MANUAL -->
+    <div class="overlay hidden" id="howScreen">
+      <h1 class="title" style="font-size:28px;letter-spacing:4px;">FIELD MANUAL</h1>
+      <div class="manual-grid">
+        <div class="manual-card">
+          <h3>Controls</h3>
+          <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> — Steer submarine</div>
+          <div><kbd>Space</kbd> / <kbd>Left Click</kbd> — Fire torpedoes</div>
+          <div><kbd>Shift</kbd> / <kbd>E</kbd> — <b>Sonar Pulse</b> (clears enemy shots, stuns foes, reveals weak points)</div>
+          <div><kbd>P</kbd> / <kbd>Esc</kbd> Pause · <kbd>M</kbd> Mute</div>
+        </div>
+        <div class="manual-card">
+          <h3>Salvage Pickups</h3>
+          <div><span style="color:#ffbe3d;font-weight:700;">[+] Amber Cell</span> — Restores +1 Hull integrity</div>
+          <div><span style="color:#ff9ecb;font-weight:700;">[W] Pink Shard</span> — 3-way Spread Cannon (10s)</div>
+          <div><span style="color:#7fd8ff;font-weight:700;">[S] Blue Pearl</span> — Energy Shield (absorbs hits)</div>
+          <div><span style="color:#7fffb0;font-weight:700;">[⚡] Emerald Core</span> — Instant Sonar recharge + Overclock</div>
+        </div>
+        <div class="manual-card">
+          <h3>Trench &amp; Depth</h3>
+          <div>Descend continuously through <b>4 ocean zones</b>. Watch out for glowing volcanic <b>trench walls</b> (contact damages hull and bounces you back).</div>
+        </div>
+        <div class="manual-card">
+          <h3>Apex Predators</h3>
+          <div>Every <b>600m</b> an apex boss emerges! Shots on armor ricochet—aim directly for the <b>glowing target-reticle weak point</b>.</div>
+        </div>
+      </div>
+      <button class="btn" id="backBtn">Back</button>
+    </div>
+
+    <!-- PAUSE -->
+    <div class="overlay hidden" id="pauseScreen">
+      <p class="subtitle">SYSTEMS STANDBY</p>
+      <h1 class="title" style="font-size:32px;">PAUSED</h1>
+      <div class="btn-row">
+        <button class="btn" id="resumeBtn">Resume</button>
+        <button class="btn secondary" id="quitBtn">Surface (Menu)</button>
+      </div>
+    </div>
+
+    <!-- GAME OVER -->
+    <div class="overlay hidden" id="overScreen">
+      <p class="subtitle" id="overReason">HULL BREACHED</p>
+      <h1 class="title" style="font-size:36px;">SIGNAL LOST</h1>
+      <div class="stat-grid">
+        <div class="stat-box"><div class="stat-lbl">Final Score</div><div class="stat-val" id="goScore">0</div></div>
+        <div class="stat-box"><div class="stat-lbl">Max Depth</div><div class="stat-val" id="goDepth">0m</div></div>
+        <div class="stat-box"><div class="stat-lbl">Bosses Slain</div><div class="stat-val" id="goBosses">0</div></div>
+      </div>
+      <div class="statline" id="bestScoreLine">BEST SCORE 0 · DEEPEST 0m</div>
+      <div class="btn-row">
+        <button class="btn" id="retryBtn">Dive Again</button>
+        <button class="btn secondary" id="menuBtn">Main Menu</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* =========================================================================
+   ABYSSAL DRIFT — Cohesive Deep-Sea Shooter Refactor
+   Fixes:
+   - Boss & enemy orientations now face LEFT toward the submarine
+   - Leviathan's weak organ is rendered clearly + targeting reticle on all bosses
+   - Armor ricochet sparks clearly show when shots miss a boss weak point
+   - Separate continuous Depth (meters & ocean zones) from Score (kills/combos)
+   - Real Abyssal Trench rock walls (receding cleanly during boss arenas)
+   - Sonar Pulse defensive ability (Shift/E) to clear bullets & ping weak points
+   - Multi-segment undulating eels, labeled pickups, procedural Web Audio SFX
+   - Fixed HUD layout (no overlap), responsive 16:9 scaling, persistent localStorage
+   ========================================================================= */
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+const titleScreen = document.getElementById('titleScreen');
+const howScreen   = document.getElementById('howScreen');
+const pauseScreen = document.getElementById('pauseScreen');
+const overScreen  = document.getElementById('overScreen');
+const hudBtns     = document.getElementById('hudBtns');
+const muteBtn     = document.getElementById('muteBtn');
+const titleHigh   = document.getElementById('titleHigh');
+const bestLine    = document.getElementById('bestScoreLine');
+const overReason  = document.getElementById('overReason');
+
+/* ---------------- Persistent Records (safe localStorage) ---------------- */
+const REC_KEY = 'abyssal_drift_records_v2';
+let records = { score: 0, depth: 0 };
+function loadRecords() {
+  try {
+    const raw = localStorage.getItem(REC_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      records.score = p.score || 0;
+      records.depth = p.depth || 0;
+    }
+  } catch (_) {}
+  updateRecordText();
+}
+function saveRecords(sc, dp) {
+  let isNew = false;
+  if (sc > records.score) { records.score = sc; isNew = true; }
+  if (dp > records.depth) { records.depth = dp; }
+  try { localStorage.setItem(REC_KEY, JSON.stringify(records)); } catch (_) {}
+  updateRecordText();
+  return isNew;
+}
+function updateRecordText() {
+  titleHigh.textContent = `BEST SCORE ${records.score.toLocaleString()} · DEEPEST ${records.depth}m`;
+}
+loadRecords();
+
+/* ---------------- Procedural Web Audio Engine ---------------- */
+const SFX = (() => {
+  let ac = null, muted = false, lastShoot = 0;
+  function init() {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ac = new AC();
+    }
+    if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+  }
+  function toggleMute() {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  }
+  function tone(type, f1, f2, dur, vol, delay = 0) {
+    if (muted || !ac || ac.state !== 'running') return;
+    const t0 = ac.currentTime + delay;
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f1, t0);
+    if (f2 !== f1) o.frequency.exponentialRampToValueAtTime(Math.max(25, f2), t0 + dur);
+    g.gain.setValueAtTime(0.001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function shoot(spread) {
+    const now = performance.now();
+    if (now - lastShoot < 55) return;
+    lastShoot = now;
+    tone('triangle', spread ? 540 : 460, 170, 0.09, 0.08);
+  }
+  function hit() { tone('sine', 300, 160, 0.07, 0.07); }
+  function armorClank() { tone('square', 680, 320, 0.07, 0.06); }
+  function weakCrit() { tone('triangle', 740, 1180, 0.11, 0.11); }
+  function kill(combo) {
+    const pitch = Math.min(2, 1 + combo * 0.07);
+    tone('triangle', 220 * pitch, 80, 0.16, 0.12);
+    tone('sine', 520 * pitch, 780 * pitch, 0.12, 0.06, 0.02);
+  }
+  function sonar() {
+    tone('sine', 1320, 990, 0.55, 0.16);
+    tone('sine', 660, 440, 0.65, 0.09, 0.06);
+  }
+  function pickup() {
+    [523, 659, 784].forEach((f, i) => tone('sine', f, f * 1.05, 0.16, 0.09, i * 0.05));
+  }
+  function hurt() {
+    tone('sawtooth', 160, 48, 0.28, 0.18);
+  }
+  function bossWarn() {
+    tone('sawtooth', 92, 65, 0.85, 0.15);
+    tone('sine', 880, 440, 0.35, 0.10, 0.1);
+  }
+  function bossDown() {
+    [130, 196, 261, 392, 523].forEach((f, i) => tone('triangle', f, f * 1.1, 0.45, 0.12, i * 0.08));
+  }
+  return { init, toggleMute, shoot, hit, armorClank, weakCrit, kill, sonar, pickup, hurt, bossWarn, bossDown };
+})();
+
+/* ---------------- Input ---------------- */
+const keys = {};
+let mouseFiring = false;
+window.addEventListener('keydown', e => {
+  SFX.init();
+  const k = e.key.toLowerCase();
+  if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+  keys[k] = true;
+  if (e.key === ' ') keys.space = true;
+  if (k === 'p' || k === 'escape') togglePause();
+  if (k === 'm') SFX.toggleMute();
+  if ((k === 'shift' || k === 'e') && state === 'playing') triggerSonar();
+});
+window.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  keys[k] = false;
+  if (e.key === ' ') keys.space = false;
+});
+canvas.addEventListener('pointerdown', e => {
+  SFX.init();
+  if (state !== 'playing') return;
+  if (e.button === 2) triggerSonar();
+  else mouseFiring = true;
+});
+window.addEventListener('pointerup', () => { mouseFiring = false; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// Touch controls
+let touchVec = { x: 0, y: 0 }, touchFiring = false;
+const stickZone = document.getElementById('stickZone');
+const stickNub  = document.getElementById('stickNub');
+let stickActive = false, stickId = null, stickOrigin = { x: 0, y: 0 };
+
+stickZone.addEventListener('touchstart', e => {
+  SFX.init(); stickActive = true;
+  const t = e.changedTouches[0]; stickId = t.identifier;
+  const r = stickZone.getBoundingClientRect();
+  stickOrigin = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  e.preventDefault();
+}, { passive: false });
+stickZone.addEventListener('touchmove', e => {
+  if (!stickActive) return;
+  const t = Array.from(e.changedTouches).find(x => x.identifier === stickId);
+  if (!t) return;
+  let dx = t.clientX - stickOrigin.x, dy = t.clientY - stickOrigin.y;
+  const max = 42, d = Math.min(Math.hypot(dx, dy), max), a = Math.atan2(dy, dx);
+  dx = Math.cos(a) * d; dy = Math.sin(a) * d;
+  stickNub.style.left = (33 + dx) + 'px';
+  stickNub.style.top  = (33 + dy) + 'px';
+  touchVec.x = dx / max; touchVec.y = dy / max;
+  e.preventDefault();
+}, { passive: false });
+function stickEnd(e) {
+  stickActive = false; stickId = null;
+  stickNub.style.left = '33px'; stickNub.style.top = '33px';
+  touchVec.x = touchVec.y = 0; e.preventDefault();
+}
+stickZone.addEventListener('touchend', stickEnd, { passive: false });
+stickZone.addEventListener('touchcancel', stickEnd, { passive: false });
+
+document.getElementById('fireZone').addEventListener('touchstart', e => { SFX.init(); touchFiring = true; e.preventDefault(); }, { passive: false });
+document.getElementById('fireZone').addEventListener('touchend', e => { touchFiring = false; e.preventDefault(); }, { passive: false });
+document.getElementById('sonarZone').addEventListener('touchstart', e => { SFX.init(); if (state === 'playing') triggerSonar(); e.preventDefault(); }, { passive: false });
+
+/* ---------------- Utilities & Ocean Zones ---------------- */
+const rand = (a, b) => a + Math.random() * (b - a);
+const chance = (p) => Math.random() < p;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const circleHit = (ax, ay, ar, bx, by, br) => { const dx = ax - bx, dy = ay - by, r = ar + br; return dx * dx + dy * dy <= r * r; };
+
+const ZONES = [
+  { name: 'TWILIGHT TRENCH',  top: '#001525', mid: '#001d33', bot: '#022f46', vein: '#2be9d6' },
+  { name: 'MIDNIGHT ABYSS',   top: '#020b1f', mid: '#071430', bot: '#0c1f40', vein: '#7fffb0' },
+  { name: 'HADAL RIFT',       top: '#0f0614', mid: '#1b0a1f', bot: '#291026', vein: '#ffbe3d' },
+  { name: 'CRYSTAL DEEP',     top: '#020d1a', mid: '#061a2e', bot: '#0d2b45', vein: '#9fd8ff' }
+];
+
+/* ---------------- Background & Scrolling Trench Rock Walls ---------------- */
+const bgParticles = Array.from({ length: 58 }, () => ({
+  x: rand(0, W), y: rand(0, H), r: rand(0.7, 2.2),
+  speed: rand(12, 34), amber: chance(0.16), phase: rand(0, 6.28), alpha: rand(0.25, 0.85)
+}));
+const kelp = Array.from({ length: 6 }, () => ({
+  x: rand(0, W * 1.3), h: rand(75, 165), w: rand(8, 16), speed: rand(16, 28), sway: rand(0, 6.28)
+}));
+
+// Procedural scrolling trench rock walls (safe wide channel; smoothly retract for bosses!)
+const SEG_W = 48;
+const SEG_COUNT = Math.ceil(W / SEG_W) + 3;
+let trenchOffset = 0;
+let trenchTop = new Array(SEG_COUNT).fill(18);
+let trenchBot = new Array(SEG_COUNT).fill(18);
+let trenchNoiseT = 0;
+
+function resetTrench() {
+  trenchOffset = 0; trenchNoiseT = 0;
+  for (let i = 0; i < SEG_COUNT; i++) { trenchTop[i] = 16; trenchBot[i] = 16; }
+}
+
+function updateTrench(dt) {
+  const scrollSpd = 105 + Math.min(60, level * 12);
+  trenchOffset += scrollSpd * dt;
+  while (trenchOffset >= SEG_W) {
+    trenchOffset -= SEG_W;
+    trenchTop.shift(); trenchBot.shift();
+    trenchNoiseT += 0.42;
+    if (boss || bossPending || elapsed < 3) {
+      // Smoothly flatten rocks into open boss arena
+      trenchTop.push(14);
+      trenchBot.push(14);
+    } else {
+      const waveA = Math.max(0, Math.sin(trenchNoiseT * 0.85)) * (36 + Math.min(34, level * 7));
+      const waveB = Math.max(0, Math.sin(trenchNoiseT * 0.72 + 2.4)) * (36 + Math.min(34, level * 7));
+      // Guarantee generous navigable gap (>= 260px)
+      let topH = 16 + waveA + rand(0, 12);
+      let botH = 16 + waveB + rand(0, 12);
+      if (topH + botH > H - 270) {
+        const over = (topH + botH) - (H - 270);
+        topH -= over * 0.5; botH -= over * 0.5;
+      }
+      trenchTop.push(topH);
+      trenchBot.push(botH);
+    }
+  }
+}
+
+function getTrenchBoundsAt(px) {
+  const idx = clamp(Math.floor((px + trenchOffset) / SEG_W), 0, SEG_COUNT - 2);
+  const frac = clamp(((px + trenchOffset) / SEG_W) - idx, 0, 1);
+  const topY = trenchTop[idx] * (1 - frac) + trenchTop[idx + 1] * frac;
+  const botY = H - (trenchBot[idx] * (1 - frac) + trenchBot[idx + 1] * frac);
+  return { topY, botY };
+}
+
+let worldTime = 0;
+function drawBackground(dt) {
+  const z = ZONES[(level - 1) % ZONES.length];
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, z.top); g.addColorStop(0.55, z.mid); g.addColorStop(1, z.bot);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // Subtle caustic light shafts
+  ctx.save(); ctx.globalAlpha = 0.045;
+  for (let i = 0; i < 4; i++) {
+    const x = ((worldTime * 14 + i * 260) % (W + 220)) - 110;
+    ctx.fillStyle = z.vein;
+    ctx.beginPath();
+    ctx.moveTo(x, 0); ctx.lineTo(x + 90, 0); ctx.lineTo(x + 20, H); ctx.lineTo(x - 70, H);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+
+  // Parallax kelp
+  ctx.save();
+  for (const k of kelp) {
+    k.x -= k.speed * dt;
+    if (k.x < -30) { k.x = W + rand(10, 60); k.h = rand(75, 165); }
+    const sw = Math.sin(worldTime * 0.9 + k.sway) * 10;
+    ctx.strokeStyle = 'rgba(0, 42, 54, 0.75)';
+    ctx.lineWidth = k.w * 0.35;
+    ctx.beginPath();
+    ctx.moveTo(k.x, H + 8);
+    ctx.quadraticCurveTo(k.x + sw, H - k.h * 0.5, k.x + sw * 1.4, H - k.h);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Drifting bioluminescent plankton
+  for (const p of bgParticles) {
+    p.x -= p.speed * dt;
+    if (p.x < -4) { p.x = W + 4; p.y = rand(24, H - 24); }
+    const tw = 0.45 + 0.55 * Math.sin(worldTime * 2 + p.phase);
+    ctx.globalAlpha = p.alpha * tw;
+    ctx.fillStyle = p.amber ? '#ffbe3d' : z.vein;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawTrenchWalls() {
+  const z = ZONES[(level - 1) % ZONES.length];
+  ctx.save();
+  // Ceiling rock formation
+  ctx.beginPath();
+  ctx.moveTo(-SEG_W, 0);
+  for (let i = 0; i < SEG_COUNT; i++) {
+    ctx.lineTo(i * SEG_W - trenchOffset, trenchTop[i]);
+  }
+  ctx.lineTo(W + SEG_W, 0);
+  ctx.closePath();
+  ctx.fillStyle = '#030b14'; ctx.fill();
+  ctx.strokeStyle = z.vein; ctx.globalAlpha = 0.5; ctx.lineWidth = 2; ctx.stroke();
+
+  // Floor rock formation
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  ctx.moveTo(-SEG_W, H);
+  for (let i = 0; i < SEG_COUNT; i++) {
+    ctx.lineTo(i * SEG_W - trenchOffset, H - trenchBot[i]);
+  }
+  ctx.lineTo(W + SEG_W, H);
+  ctx.closePath();
+  ctx.fillStyle = '#030b14'; ctx.fill();
+  ctx.strokeStyle = z.vein; ctx.globalAlpha = 0.5; ctx.lineWidth = 2; ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------------- Player Submarine ---------------- */
+class Player {
+  constructor() {
+    this.x = 120; this.y = H / 2;
+    this.r = 15; this.speed = 275;
+    this.hullMax = 5; this.hull = 5;
+    this.fireCd = 0; this.fireRate = 0.2;
+    this.weapon = 'single'; this.weaponTimer = 0;
+    this.overclockTimer = 0;
+    this.shield = 0;
+    this.sonarCd = 0; this.sonarMaxCd = 6.5;
+    this.invuln = 0;
+    this.tilt = 0;
+    this.trail = [];
+  }
+  update(dt, input) {
+    this.x += input.x * this.speed * dt;
+    this.y += input.y * this.speed * dt;
+    this.tilt += (input.y * 0.22 - this.tilt) * Math.min(1, dt * 10);
+    this.x = clamp(this.x, 34, W - 44);
+    this.y = clamp(this.y, 18, H - 18);
+
+    // Trench wall collision (damages 1 hull + bounces gently into safe channel)
+    const tb = getTrenchBoundsAt(this.x);
+    if (this.y - this.r * 0.7 < tb.topY) {
+      this.y = tb.topY + this.r + 6;
+      if (this.hit(1)) return 'CRUSHED BY TRENCH WALL';
+    } else if (this.y + this.r * 0.7 > tb.botY) {
+      this.y = tb.botY - this.r - 6;
+      if (this.hit(1)) return 'CRUSHED BY TRENCH WALL';
+    }
+
+    this.fireCd -= dt;
+    const rate = this.overclockTimer > 0 ? this.fireRate * 0.65 : this.fireRate;
+    if (input.fire && this.fireCd <= 0) {
+      this.fire(); this.fireCd = rate;
+    }
+    if (this.weaponTimer > 0) { this.weaponTimer -= dt; if (this.weaponTimer <= 0) this.weapon = 'single'; }
+    if (this.overclockTimer > 0) this.overclockTimer -= dt;
+    if (this.shield > 0) this.shield = Math.max(0, this.shield - dt);
+    if (this.sonarCd > 0) this.sonarCd = Math.max(0, this.sonarCd - dt);
+    if (this.invuln > 0) this.invuln -= dt;
+
+    this.trail.push({ x: this.x - 18, y: this.y + rand(-3, 3), life: 1, r: rand(1.6, 3.6) });
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      this.trail[i].x -= 65 * dt;
+      this.trail[i].life -= dt * 2.8;
+      if (this.trail[i].life <= 0) this.trail.splice(i, 1);
+    }
+    return null;
+  }
+  fire() {
+    SFX.shoot(this.weapon === 'spread');
+    const col = this.overclockTimer > 0 ? '#7fffb0' : '#bff9ef';
+    const dmg = this.overclockTimer > 0 ? 1.5 : 1;
+    if (this.weapon === 'single') {
+      bullets.push(new Bullet(this.x + 20, this.y, 650, 0, 'player', col, dmg));
+    } else {
+      bullets.push(new Bullet(this.x + 18, this.y - 4, 630, -85, 'player', '#ffb5d8', dmg));
+      bullets.push(new Bullet(this.x + 22, this.y,     660,   0, 'player', col, dmg));
+      bullets.push(new Bullet(this.x + 18, this.y + 4, 630,  85, 'player', '#ffb5d8', dmg));
+    }
+    spawnBurst(this.x + 22, this.y, col, 3, 60);
+  }
+  hit(amount) {
+    if (this.invuln > 0) return false;
+    if (this.shield > 0) {
+      // Shield absorbs hit and drains 2.5s cleanly (no longer god-mode!)
+      this.shield = Math.max(0, this.shield - 2.5);
+      this.invuln = 0.55;
+      SFX.armorClank();
+      spawnRing(this.x, this.y, '#7fd8ff', 42);
+      spawnFloat(this.x, this.y - 24, 'SHIELD BLOCK!', '#7fd8ff', 13);
+      return false;
+    }
+    this.hull -= amount;
+    combo = 0;
+    this.invuln = 1.15;
+    SFX.hurt();
+    spawnBurst(this.x, this.y, '#ff5c5c', 20, 220);
+    spawnFloat(this.x, this.y - 24, '-1 HULL', '#ff5c5c', 15);
+    screenShake = 10;
+    return this.hull <= 0;
+  }
+  draw() {
+    // Bubble propeller trail
+    for (const t of this.trail) {
+      ctx.globalAlpha = t.life * 0.55;
+      ctx.strokeStyle = '#2be9d6'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(t.x, t.y, t.r * t.life, 0, 6.283); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    if (this.invuln > 0 && Math.floor(this.invuln * 18) % 2 === 0) return;
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.tilt);
+
+    // Subtle submarine headlight beam cutting through dark water
+    const beam = ctx.createLinearGradient(16, 0, 220, 0);
+    beam.addColorStop(0, 'rgba(191, 249, 239, 0.14)');
+    beam.addColorStop(1, 'rgba(43, 233, 214, 0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(16, -4); ctx.lineTo(220, -48); ctx.lineTo(220, 48); ctx.lineTo(16, 4);
+    ctx.closePath(); ctx.fill();
+
+    // Shield bubble
+    if (this.shield > 0) {
+      ctx.strokeStyle = 'rgba(127,216,255,0.8)'; ctx.lineWidth = 2;
+      ctx.fillStyle = 'rgba(127,216,255,0.08)';
+      ctx.beginPath(); ctx.arc(0, 0, 26, 0, 6.283); ctx.fill(); ctx.stroke();
+    }
+
+    // Tail fin & conning tower
+    ctx.fillStyle = '#082930'; ctx.strokeStyle = '#2be9d6'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-16, -5); ctx.lineTo(-28, -12); ctx.lineTo(-15, 0); ctx.lineTo(-28, 12); ctx.lineTo(-16, 5);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(-6, -15, 10, 6, 2); ctx.fill(); ctx.stroke();
+
+    // Hull capsule
+    ctx.fillStyle = '#0d3e44';
+    ctx.beginPath();
+    ctx.moveTo(-17, -9);
+    ctx.quadraticCurveTo(4, -14, 21, 0);
+    ctx.quadraticCurveTo(4, 14, -17, 9);
+    ctx.quadraticCurveTo(-23, 0, -17, -9);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Cockpit viewport
+    ctx.fillStyle = this.overclockTimer > 0 ? '#7fffb0' : '#c9fff5';
+    ctx.beginPath(); ctx.arc(5, -1, 4.6, 0, 6.283); ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+/* ---------------- Bullets ---------------- */
+class Bullet {
+  constructor(x, y, vx, vy, side, color, dmg = 1) {
+    this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+    this.side = side; this.dmg = dmg;
+    this.r = side === 'player' ? 4.2 : 4.8;
+    this.color = color || (side === 'player' ? '#bff9ef' : '#ff7ca8');
+    this.dead = false; this.life = 2.6;
+  }
+  update(dt) {
+    this.x += this.vx * dt; this.y += this.vy * dt;
+    this.life -= dt;
+    if (this.x < -25 || this.x > W + 25 || this.y < -25 || this.y > H + 25 || this.life <= 0) this.dead = true;
+  }
+  draw() {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(Math.atan2(this.vy, this.vx));
+    // 2-pass crisp glow without heavy shadowBlur
+    ctx.globalAlpha = 0.35; ctx.fillStyle = this.color;
+    ctx.beginPath(); ctx.ellipse(0, 0, this.r * 2.2, this.r * 1.35, 0, 0, 6.283); ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(0, 0, this.r * 1.4, this.r * 0.7, 0, 0, 6.283); ctx.fill();
+    ctx.restore();
+  }
+}
+
+/* ---------------- Enemies (Properly Facing LEFT!) ---------------- */
+class Enemy {
+  constructor(type, y) {
+    this.type = type;
+    this.x = W + 45;
+    this.y = y !== undefined ? clamp(y, 75, H - 75) : rand(80, H - 80);
+    this.baseY = this.y;
+    this.t = rand(0, 3); this.dead = false;
+    this.hitFlash = 0; this.stunTimer = 0;
+
+    switch (type) {
+      case 'drifter':
+        this.r = 17; this.hp = 1; this.speed = rand(72, 98); this.score = 60;
+        this.color = '#7fd8ff'; this.amp = rand(26, 52); this.freq = rand(1.2, 2.0);
+        break;
+      case 'stinger':
+        this.r = 18; this.hp = 2; this.speed = rand(56, 78); this.score = 110;
+        this.color = '#ff9ecb'; this.amp = rand(18, 36); this.freq = rand(0.9, 1.4);
+        this.shootCd = rand(1.1, 2.0);
+        break;
+      case 'lancer': // Fast anglerfish predator — NOW FACES LEFT!
+        this.r = 15; this.hp = 2; this.speed = rand(165, 215); this.score = 140;
+        this.color = '#ffb84d'; this.lungeCd = rand(0.6, 1.3); this.lunging = false;
+        this.lungeDir = { x: -1, y: 0 };
+        break;
+      case 'urchin':
+        this.r = 19; this.hp = 3; this.speed = 42; this.score = 160;
+        this.color = '#ff5c5c'; this.shootCd = rand(1.4, 2.0); this.spin = 0;
+        break;
+      case 'eel': // True multi-segment undulating deep-sea eel!
+        this.r = 13; this.hp = 1.5; this.speed = rand(125, 155); this.score = 80;
+        this.color = '#7fffb0'; this.amp = rand(34, 64); this.freq = rand(2.2, 3.2);
+        break;
+    }
+  }
+  update(dt, player) {
+    this.t += dt;
+    if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt * 6);
+    const spdScale = this.stunTimer > 0 ? 0.25 : 1;
+    if (this.stunTimer > 0) this.stunTimer -= dt;
+
+    switch (this.type) {
+      case 'drifter':
+        this.x -= this.speed * spdScale * dt;
+        this.y = this.baseY + Math.sin(this.t * this.freq) * this.amp;
+        break;
+      case 'stinger':
+        this.x -= this.speed * spdScale * dt;
+        this.y = this.baseY + Math.sin(this.t * this.freq) * this.amp;
+        this.shootCd -= dt * spdScale;
+        if (this.shootCd <= 0 && this.x < W - 40 && this.x > 80) {
+          this.shootCd = rand(1.6, 2.5);
+          const ang = Math.atan2(player.y - this.y, player.x - this.x);
+          bullets.push(new Bullet(this.x - 10, this.y, Math.cos(ang) * 245, Math.sin(ang) * 245, 'enemy'));
+        }
+        break;
+      case 'lancer':
+        this.lungeCd -= dt * spdScale;
+        if (!this.lunging) {
+          this.x -= this.speed * 0.45 * spdScale * dt;
+          if (this.lungeCd <= 0) {
+            this.lunging = true; this.lungeCd = rand(1.0, 1.6);
+            this.lungeDir = { x: -1, y: clamp((player.y - this.y) / 210, -0.75, 0.75) };
+          }
+        } else {
+          this.x += this.lungeDir.x * this.speed * spdScale * dt;
+          this.y += this.lungeDir.y * this.speed * 0.65 * spdScale * dt;
+          if (this.lungeCd < 0.75) this.lunging = false;
+        }
+        break;
+      case 'urchin':
+        this.spin += dt * 2 * spdScale;
+        this.x -= this.speed * spdScale * dt;
+        this.shootCd -= dt * spdScale;
+        if (this.shootCd <= 0 && this.x < W - 45) {
+          this.shootCd = rand(1.7, 2.3);
+          for (let i = 0; i < 8; i++) {
+            const a = (Math.PI * 2 / 8) * i + this.spin;
+            bullets.push(new Bullet(this.x, this.y, Math.cos(a) * 165, Math.sin(a) * 165, 'enemy', '#ffdca0'));
+          }
+        }
+        break;
+      case 'eel':
+        this.x -= this.speed * spdScale * dt;
+        this.y = this.baseY + Math.sin(this.t * this.freq + this.x * 0.018) * this.amp;
+        break;
+    }
+
+    const tb = getTrenchBoundsAt(this.x);
+    this.y = clamp(this.y, tb.topY + this.r + 8, tb.botY - this.r - 8);
+    if (this.x < -75) this.dead = true;
+  }
+  hit(dmg) {
+    this.hp -= dmg; this.hitFlash = 1;
+    if (this.hp <= 0) { this.dead = true; return true; }
+    return false;
+  }
+  draw() {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    const fill = this.hitFlash > 0 ? '#ffffff' : this.color;
+    ctx.fillStyle = fill; ctx.strokeStyle = this.color; ctx.lineWidth = 1.5;
+
+    if (this.type === 'drifter' || this.type === 'stinger') {
+      ctx.beginPath();
+      ctx.arc(0, 0, this.r, Math.PI, 0);
+      ctx.quadraticCurveTo(this.r * 0.6, this.r * 0.85, 0, this.r * 0.35);
+      ctx.quadraticCurveTo(-this.r * 0.6, this.r * 0.85, -this.r, 0);
+      ctx.fill(); ctx.stroke();
+      ctx.globalAlpha = 0.65;
+      for (let i = -2; i <= 2; i++) {
+        const tx = i * this.r * 0.34;
+        ctx.beginPath(); ctx.moveTo(tx, this.r * 0.3);
+        ctx.quadraticCurveTo(tx + Math.sin(this.t * 3.5 + i) * 6, this.r * 1.2, tx + Math.sin(this.t * 3.5 + i) * 3, this.r * 1.85);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    } else if (this.type === 'lancer') {
+      // Faces LEFT toward the player submarine!
+      ctx.beginPath();
+      ctx.moveTo(-this.r * 1.55, 0);
+      ctx.lineTo(this.r, -this.r * 0.8);
+      ctx.lineTo(this.r * 0.4, 0);
+      ctx.lineTo(this.r, this.r * 0.8);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Eye
+      ctx.fillStyle = '#240900';
+      ctx.beginPath(); ctx.arc(-this.r * 0.55, -this.r * 0.2, 2.5, 0, 6.283); ctx.fill();
+      // Forward glowing angler lure on the LEFT nose
+      ctx.strokeStyle = '#ffdf9e'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-this.r * 1.2, -3); ctx.quadraticCurveTo(-this.r * 1.9, -11, -this.r * 2.1, -3); ctx.stroke();
+      ctx.fillStyle = '#fff7d4';
+      ctx.beginPath(); ctx.arc(-this.r * 2.1, -3, 3.2, 0, 6.283); ctx.fill();
+    } else if (this.type === 'urchin') {
+      ctx.rotate(this.spin);
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = (Math.PI * 2 / 12) * i;
+        const rr = i % 2 === 0 ? this.r * 1.45 : this.r * 0.68;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#2b0505'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 6.283); ctx.fill();
+    } else if (this.type === 'eel') {
+      // 6-segment undulating bioluminescent eel facing LEFT!
+      for (let s = 5; s >= 0; s--) {
+        const sx = s * 9.5;
+        const sy = Math.sin(this.t * 7 - s * 0.7) * 5.5;
+        const sr = this.r * (1 - s * 0.11);
+        ctx.globalAlpha = 1 - s * 0.11;
+        ctx.beginPath(); ctx.ellipse(sx, sy, sr * 0.9, sr * 0.58, 0, 0, 6.283);
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#062614'; ctx.beginPath(); ctx.arc(-4, -2, 2.2, 0, 6.283); ctx.fill();
+    }
+
+    if (this.stunTimer > 0) {
+      ctx.strokeStyle = '#2be9d6'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(0, 0, this.r + 6, 0, 6.283); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/* ---------------- 4 Apex Bosses (ALL Facing LEFT with Clear Weak Points!) ---------------- */
+const BOSS_KINDS = ['leviathan', 'kraken', 'angler', 'crystal'];
+const BOSS_META = {
+  leviathan: { name: 'THE LEVIATHAN',      tip: 'Aim at its pulsing core when shell opens', accent: '#ff3d7f', dark: '#1c0920' },
+  kraken:    { name: 'KRAKEN SENTINEL',    tip: 'Strike the mantle eye as tentacles flare', accent: '#7fffb0', dark: '#0a1d28' },
+  angler:    { name: 'ANGLER MATRIARCH',   tip: 'Snipe its dangling forward lure light',    accent: '#ffbe3d', dark: '#281408' },
+  crystal:   { name: 'THE CRYSTAL WARDEN', tip: 'Hit the orbiting glowing crystal facet',   accent: '#9fd8ff', dark: '#0a1826' }
+};
+
+class Boss {
+  constructor(lvl) {
+    this.level = lvl;
+    this.kind = BOSS_KINDS[(lvl - 1) % BOSS_KINDS.length];
+    this.meta = BOSS_META[this.kind];
+    this.x = W + 150; this.targetX = W - 185; this.y = H / 2;
+    this.r = this.kind === 'kraken' ? 64 : this.kind === 'crystal' ? 54 : 58;
+    this.hpMax = 38 + lvl * 18;
+    this.hp = this.hpMax;
+    this.t = 0; this.phase = 'enter';
+    this.attackCd = 1.3; this.hitFlash = 0;
+    this.weakOpen = 1; this.weakLocalX = 0; this.weakLocalY = 0; this.weakR = 14;
+    this.sonarExpose = 0; // Sonar Pulse forces weak point open & boosts dmg!
+    this.facetAngle = 0;
+    this.tentacles = this.kind === 'kraken' ? Array.from({ length: 6 }, (_, i) => ({ ang: (Math.PI * 2 / 6) * i, phase: rand(0, 6) })) : null;
+  }
+  update(dt, player) {
+    this.t += dt;
+    if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt * 6);
+    if (this.sonarExpose > 0) this.sonarExpose -= dt;
+
+    if (this.phase === 'enter') {
+      this.x -= 155 * dt;
+      if (this.x <= this.targetX) { this.x = this.targetX; this.phase = 'fight'; }
+      return;
+    }
+    if (this.phase === 'dying') return;
+
+    this.y = H / 2 + Math.sin(this.t * (this.kind === 'crystal' ? 0.45 : 0.65)) * (this.kind === 'crystal' ? 85 : 135);
+    this.y = clamp(this.y, 92, H - 92);
+    this.attackCd -= dt;
+
+    if (this.kind === 'leviathan') {
+      // Faces LEFT; pulsing weak core sits clearly on the front-left flank
+      this.weakOpen = this.sonarExpose > 0 ? 1 : (Math.sin(this.t * 1.45) + 1) / 2;
+      this.weakLocalX = -this.r * 0.28; this.weakLocalY = 0;
+      this.weakR = 13 + this.weakOpen * 7;
+      if (this.attackCd <= 0) {
+        this.attackCd = rand(1.15, 1.7);
+        const pat = (Math.random() * 3) | 0;
+        if (pat === 0) {
+          const ang = Math.atan2(player.y - this.y, player.x - this.x);
+          for (let i = -1; i <= 1; i++) bullets.push(new Bullet(this.x - this.r * 0.85, this.y, Math.cos(ang + i * 0.16) * 250, Math.sin(ang + i * 0.16) * 250, 'enemy'));
+        } else if (pat === 1) {
+          for (let i = 0; i < 10; i++) { const a = (Math.PI * 2 / 10) * i; bullets.push(new Bullet(this.x, this.y, Math.cos(a) * 165, Math.sin(a) * 165, 'enemy', '#ffdca0')); }
+        } else {
+          enemies.push(new Enemy(chance(0.5) ? 'eel' : 'drifter', this.y + rand(-60, 60)));
+        }
+      }
+    } else if (this.kind === 'kraken') {
+      // Weak mantle eye sits forward-left so player can cleanly hit it when tentacles flare
+      this.weakOpen = this.sonarExpose > 0 ? 1 : (Math.sin(this.t * 1.15) + 1) / 2;
+      this.weakLocalX = -this.r * 0.22; this.weakLocalY = -this.r * 0.08;
+      this.weakR = 14 + this.weakOpen * 6;
+      for (const tn of this.tentacles) tn.phase += dt;
+      if (this.attackCd <= 0) {
+        this.attackCd = rand(1.25, 1.85);
+        const pat = (Math.random() * 3) | 0;
+        if (pat === 0) {
+          for (let i = -1; i <= 1; i++) {
+            const yOff = i * 58;
+            bullets.push(new Bullet(this.x - this.r * 0.65, this.y + yOff, -195, (player.y - (this.y + yOff)) * 0.35, 'enemy', '#7fffb0'));
+          }
+        } else if (pat === 1) {
+          for (let i = 0; i < 7; i++) {
+            const a = Math.PI * 0.68 + (Math.PI * 0.64 / 6) * i;
+            bullets.push(new Bullet(this.x - 10, this.y, Math.cos(a) * 205, Math.sin(a) * 205, 'enemy', '#9dffcf'));
+          }
+        } else {
+          enemies.push(new Enemy('urchin', this.y + rand(-65, 65)));
+        }
+      }
+    } else if (this.kind === 'angler') {
+      // FIXED: Angler Matriarch faces LEFT, lure dangles in FRONT of its jaws (-r * 1.48)!
+      this.weakOpen = 1;
+      this.weakLocalX = -this.r * 1.48;
+      this.weakLocalY = -this.r * 0.28 + Math.sin(this.t * 2.6) * 10;
+      this.weakR = 13;
+      if (this.attackCd <= 0) {
+        this.attackCd = rand(1.05, 1.6);
+        const pat = (Math.random() * 3) | 0;
+        if (pat === 0) {
+          const lx = this.x + this.weakLocalX, ly = this.y + this.weakLocalY;
+          const ang = Math.atan2(player.y - ly, player.x - lx);
+          for (let i = -2; i <= 2; i++) bullets.push(new Bullet(lx, ly, Math.cos(ang + i * 0.13) * 270, Math.sin(ang + i * 0.13) * 270, 'enemy', '#ffe08a'));
+        } else if (pat === 1) {
+          for (let i = 0; i < 10; i++) { const a = (Math.PI * 2 / 10) * i; bullets.push(new Bullet(this.x, this.y, Math.cos(a) * 165, Math.sin(a) * 165, 'enemy', '#ffcf6b')); }
+        } else {
+          enemies.push(new Enemy('lancer', this.y + rand(-60, 60)));
+        }
+      }
+    } else if (this.kind === 'crystal') {
+      this.facetAngle += dt * 1.35;
+      this.weakOpen = 1;
+      this.weakLocalX = Math.cos(this.facetAngle) * this.r * 0.86;
+      this.weakLocalY = Math.sin(this.facetAngle) * this.r * 0.86;
+      this.weakR = 13;
+      if (this.attackCd <= 0) {
+        this.attackCd = rand(1.15, 1.75);
+        const pat = (Math.random() * 3) | 0;
+        if (pat === 0) {
+          for (let i = 0; i < 8; i++) { const a = (Math.PI * 2 / 8) * i + this.facetAngle; bullets.push(new Bullet(this.x, this.y, Math.cos(a) * 185, Math.sin(a) * 185, 'enemy', '#cdeeff')); }
+        } else if (pat === 1) {
+          const ang = Math.atan2(player.y - this.y, player.x - this.x);
+          for (let i = -2; i <= 2; i++) bullets.push(new Bullet(this.x - this.r * 0.5, this.y, Math.cos(ang + i * 0.11) * 245, Math.sin(ang + i * 0.11) * 245, 'enemy', '#e8f7ff'));
+        } else {
+          enemies.push(new Enemy('urchin', this.y + rand(-65, 65)));
+        }
+      }
+    }
+  }
+  hitWeak(dmg) {
+    if (this.weakOpen < 0.55) {
+      SFX.armorClank();
+      spawnRing(this.x + this.weakLocalX, this.y + this.weakLocalY, '#8da8b0', 22);
+      return false;
+    }
+    const mult = this.sonarExpose > 0 ? 1.5 : 1;
+    this.hp -= dmg * mult;
+    this.hitFlash = 1;
+    SFX.weakCrit();
+    if (this.hp <= 0 && this.phase !== 'dying') {
+      this.phase = 'dying'; this.deathTimer = 1.5;
+      SFX.bossDown();
+      return true;
+    }
+    return false;
+  }
+  drawWeakReticle(accent) {
+    const wx = this.weakLocalX, wy = this.weakLocalY, open = this.weakOpen >= 0.55;
+    ctx.save();
+    ctx.translate(wx, wy);
+    // Glowing core
+    ctx.fillStyle = open ? '#ffffff' : '#2a2230';
+    ctx.strokeStyle = open ? accent : '#5a5066';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(0, 0, this.weakR, 0, 6.283); ctx.fill(); ctx.stroke();
+    // Pulsing outer aim reticle when vulnerable so player always knows where to shoot!
+    if (open) {
+      const pulse = 1 + Math.sin(this.t * 8) * 0.14;
+      const rr = (this.weakR + 7) * pulse;
+      ctx.strokeStyle = accent; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.85;
+      ctx.beginPath(); ctx.arc(0, 0, rr, 0, 6.283); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-rr - 4, 0); ctx.lineTo(-rr + 3, 0);
+      ctx.moveTo(rr - 3, 0);  ctx.lineTo(rr + 4, 0);
+      ctx.moveTo(0, -rr - 4); ctx.lineTo(0, -rr + 3);
+      ctx.moveTo(0, rr - 3);  ctx.lineTo(0, rr + 4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  draw() {
+    const accent = this.meta.accent, glow = this.hitFlash > 0 ? '#ffffff' : accent;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    if (this.kind === 'leviathan') {
+      // Faces LEFT toward player + visible glowing core organ!
+      ctx.fillStyle = this.meta.dark; ctx.strokeStyle = glow; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-this.r * 1.1, 0);
+      ctx.quadraticCurveTo(-this.r * 0.3, -this.r * 0.9, this.r * 0.85, -this.r * 0.68);
+      ctx.quadraticCurveTo(this.r * 1.3, 0, this.r * 0.85, this.r * 0.68);
+      ctx.quadraticCurveTo(-this.r * 0.3, this.r * 0.9, -this.r * 1.1, 0);
+      ctx.fill(); ctx.stroke();
+      // Dorsal & ventral fins
+      ctx.fillStyle = '#2d0f33';
+      ctx.beginPath(); ctx.moveTo(this.r * 0.3, -this.r * 0.7); ctx.lineTo(this.r * 0.1, -this.r * 1.3); ctx.lineTo(-this.r * 0.25, -this.r * 0.6); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(this.r * 0.3,  this.r * 0.7); ctx.lineTo(this.r * 0.1,  this.r * 1.3); ctx.lineTo(-this.r * 0.25,  this.r * 0.6); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Eye on left brow
+      ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.arc(-this.r * 0.62, -this.r * 0.24, 5.2, 0, 6.283); ctx.fill();
+      this.drawWeakReticle(accent);
+    } else if (this.kind === 'kraken') {
+      ctx.fillStyle = this.meta.dark; ctx.strokeStyle = glow; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.ellipse(6, 0, this.r * 0.78, this.r * 0.66, 0, 0, 6.283); ctx.fill(); ctx.stroke();
+      const flare = this.weakOpen;
+      for (const tn of this.tentacles) {
+        const ba = tn.ang + Math.PI / 2, len = this.r * (0.85 + flare * 0.48), wob = Math.sin(tn.phase * 2.2) * 0.35;
+        const sx = Math.cos(ba) * this.r * 0.45, sy = Math.sin(ba) * this.r * 0.4;
+        ctx.strokeStyle = 'rgba(127,255,176,0.72)'; ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(sx + Math.cos(ba + wob * 0.4) * len * 0.6, sy + Math.sin(ba + wob * 0.4) * len * 0.6, sx + Math.cos(ba + wob) * len, sy + Math.sin(ba + wob) * len);
+        ctx.stroke();
+      }
+      this.drawWeakReticle(accent);
+    } else if (this.kind === 'angler') {
+      // FIXED: Angler Matriarch faces LEFT toward player!
+      ctx.fillStyle = this.meta.dark; ctx.strokeStyle = glow; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-this.r * 1.05, -this.r * 0.12);
+      ctx.lineTo(this.r * 0.9, -this.r * 0.85);
+      ctx.quadraticCurveTo(this.r * 1.45, 0, this.r * 0.9, this.r * 0.85);
+      ctx.lineTo(-this.r * 1.05, this.r * 0.18);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Glowing eye & sharp teeth facing LEFT
+      ctx.fillStyle = '#ff5c5c'; ctx.beginPath(); ctx.arc(-this.r * 0.45, -this.r * 0.32, 5.5, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#fff5dc';
+      for (let i = 0; i < 5; i++) {
+        const tx = -this.r * 0.72 + i * 11;
+        ctx.beginPath(); ctx.moveTo(tx, this.r * 0.04); ctx.lineTo(tx + 5, this.r * 0.22); ctx.lineTo(tx - 4, this.r * 0.22); ctx.closePath(); ctx.fill();
+      }
+      // Forward lure stalk dangling in FRONT of jaws
+      ctx.strokeStyle = '#996420'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-this.r * 0.55, -this.r * 0.55);
+      ctx.quadraticCurveTo(-this.r * 1.15, -this.r * 0.98, this.weakLocalX, this.weakLocalY);
+      ctx.stroke();
+      this.drawWeakReticle(accent);
+    } else if (this.kind === 'crystal') {
+      ctx.fillStyle = this.meta.dark; ctx.strokeStyle = glow; ctx.lineWidth = 2.2;
+      const sides = 7;
+      ctx.beginPath();
+      for (let i = 0; i < sides; i++) {
+        const a = (Math.PI * 2 / sides) * i;
+        if (i === 0) ctx.moveTo(Math.cos(a) * this.r, Math.sin(a) * this.r);
+        else ctx.lineTo(Math.cos(a) * this.r, Math.sin(a) * this.r);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(159,216,255,0.35)'; ctx.lineWidth = 1;
+      for (let i = 0; i < sides; i++) {
+        const a = (Math.PI * 2 / sides) * i;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * this.r, Math.sin(a) * this.r); ctx.stroke();
+      }
+      this.drawWeakReticle(accent);
+    }
+
+    ctx.restore();
+
+    // Boss HP Bar + Weak-point Hint at Top Center
+    if (this.phase !== 'dying') {
+      const bw = 270;
+      ctx.save();
+      ctx.translate(W / 2 - bw / 2, 16);
+      ctx.textAlign = 'center';
+      ctx.font = '700 12px "Segoe UI", sans-serif';
+      ctx.fillStyle = accent;
+      ctx.fillText(this.meta.name, bw / 2, 0);
+      ctx.fillStyle = 'rgba(0, 10, 18, 0.72)';
+      ctx.fillRect(0, 6, bw, 10);
+      ctx.fillStyle = accent;
+      ctx.fillRect(0, 6, bw * clamp(this.hp / this.hpMax, 0, 1), 10);
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.strokeRect(0, 6, bw, 10);
+      ctx.font = '500 10px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#c9f4ee';
+      ctx.fillText(this.meta.tip, bw / 2, 28);
+      ctx.restore();
+    }
+  }
+}
+
+/* ---------------- Labeled Salvage Pickups ---------------- */
+const PICKUP_META = {
+  health:   { color: '#ffbe3d', sym: '+',  label: '+1 HULL' },
+  spread:   { color: '#ff9ecb', sym: 'W',  label: 'SPREAD CANNON' },
+  shield:   { color: '#7fd8ff', sym: 'S',  label: 'SHIELD READY' },
+  overclock:{ color: '#7fffb0', sym: '⚡', label: 'OVERCLOCK + SONAR' }
+};
+
+class PowerUp {
+  constructor(kind, x, y) {
+    this.kind = kind; this.x = x; this.y = y; this.r = 13; this.t = 0; this.dead = false;
+  }
+  update(dt) {
+    this.x -= 82 * dt; this.t += dt;
+    this.y += Math.sin(this.t * 3.2) * 22 * dt;
+    if (this.x < -25) this.dead = true;
+  }
+  draw() {
+    const m = PICKUP_META[this.kind];
+    ctx.save(); ctx.translate(this.x, this.y);
+    ctx.strokeStyle = m.color; ctx.fillStyle = 'rgba(0, 18, 28, 0.82)'; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 3 * i + this.t * 0.8;
+      if (i === 0) ctx.moveTo(Math.cos(a) * this.r, Math.sin(a) * this.r);
+      else ctx.lineTo(Math.cos(a) * this.r, Math.sin(a) * this.r);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = m.color;
+    ctx.font = '700 11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(m.sym, 0, 0.5);
+    ctx.restore();
+  }
+}
+
+/* ---------------- Lightweight FX & Floating Text ---------------- */
+let fxParticles = [], rings = [], floats = [];
+function spawnBurst(x, y, color, n, maxSpd = 210) {
+  for (let i = 0; i < n; i++) {
+    if (fxParticles.length > 140) fxParticles.shift();
+    const a = rand(0, 6.283), sp = rand(28, maxSpd);
+    fxParticles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.25, 0.62), max: 0.62, color, r: rand(1.5, 3.4) });
+  }
+}
+function spawnRing(x, y, color, maxR = 40, dur = 0.35) {
+  rings.push({ x, y, r: 6, maxR, life: dur, max: dur, color });
+}
+function spawnFloat(x, y, text, color = '#ffbe3d', size = 13) {
+  floats.push({ x, y, text, color, size, life: 0.9, max: 0.9 });
+}
+
+/* ---------------- Sonar Pulse Ability ---------------- */
+function triggerSonar() {
+  if (!player || player.sonarCd > 0) return;
+  player.sonarCd = player.sonarMaxCd;
+  SFX.sonar();
+  spawnRing(player.x, player.y, '#2be9d6', 235, 0.5);
+  spawnRing(player.x, player.y, '#ffffff', 165, 0.4);
+  screenShake = 5;
+
+  // Vaporize nearby enemy bullets
+  let cleared = 0;
+  for (const b of bullets) {
+    if (b.side === 'enemy' && circleHit(player.x, player.y, 235, b.x, b.y, b.r)) {
+      b.dead = true; cleared++;
+      spawnBurst(b.x, b.y, '#2be9d6', 3, 90);
+    }
+  }
+  // Stun & lightly damage nearby small enemies
+  for (const e of enemies) {
+    if (circleHit(player.x, player.y, 245, e.x, e.y, e.r)) {
+      e.stunTimer = 2.4;
+      if (e.hit(0.5)) { awardKill(e); }
+    }
+  }
+  // Expose Boss Weak Point & mark for bonus crit damage
+  if (boss && boss.phase === 'fight') {
+    boss.sonarExpose = 4.0;
+    spawnFloat(boss.x + boss.weakLocalX, boss.y + boss.weakLocalY - 26, 'WEAK POINT EXPOSED! 1.5x', '#2be9d6', 14);
+  } else if (cleared > 0) {
+    spawnFloat(player.x, player.y - 30, `SONAR CLEARED ${cleared} SHOTS!`, '#2be9d6', 13);
+  }
+}
+
+/* ---------------- Game State & Loop ---------------- */
+let player = null, bullets = [], enemies = [], powerups = [], boss = null;
+let score = 0, depth = 0, nextBossDepth = 600, level = 1, elapsed = 0, spawnCd = 0, combo = 0, bossesSlain = 0;
+let screenShake = 0, state = 'title', bossPending = false, bannerTimer = 0, bannerMain = '', bannerSub = '', bannerColor = '#2be9d6';
+
+function showBanner(main, sub, color = '#2be9d6', dur = 2.2) {
+  bannerMain = main; bannerSub = sub; bannerColor = color; bannerTimer = dur;
+}
+
+function resetGame() {
+  player = new Player();
+  bullets = []; enemies = []; powerups = [];
+  fxParticles = []; rings = []; floats = [];
+  boss = null;
+  score = 0; depth = 0; level = 1; elapsed = 0;
+  combo = 0; bossesSlain = 0;
+  nextBossDepth = 600;
+  spawnCd = 0.9; bossPending = false; screenShake = 0;
+  resetTrench();
+  const z = ZONES[0];
+  showBanner(`ZONE 1 · ${z.name}`, 'DESCEND & SURVIVE', z.vein, 2.3);
+}
+
+function spawnWave() {
+  const df = 1 + elapsed / 55;
+  const pool = ['drifter', 'drifter', 'eel', 'stinger'];
+  if (level >= 2 || depth > 260) pool.push('lancer');
+  if (level >= 3 || depth > 500) pool.push('urchin');
+  const type = pool[(Math.random() * pool.length) | 0];
+  const count = type === 'eel' ? (2 + (chance(0.4) ? 1 : 0)) : 1;
+  const baseY = rand(100, H - 100);
+  for (let i = 0; i < count; i++) {
+    enemies.push(new Enemy(type, baseY + (i - 1) * 38));
+  }
+  spawnCd = clamp(rand(0.95, 1.55) / df, 0.42, 1.55);
+}
+
+function maybeSpawnPowerup(x, y) {
+  if (!chance(0.24)) return;
+  const kinds = player.hull <= 2 ? ['health', 'health', 'shield', 'spread', 'overclock'] : ['health', 'spread', 'shield', 'overclock'];
+  powerups.push(new PowerUp(kinds[(Math.random() * kinds.length) | 0], x, y));
+}
+
+function awardKill(e) {
+  combo++;
+  const mult = Math.min(5, 1 + Math.floor(combo / 4) * 0.5);
+  const pts = Math.round(e.score * mult);
+  score += pts;
+  SFX.kill(combo);
+  spawnBurst(e.x, e.y, e.color, 14, 190);
+  spawnFloat(e.x, e.y - 14, `+${pts}`, mult > 1 ? '#ffbe3d' : '#c9f4ee', mult >= 2 ? 15 : 13);
+  maybeSpawnPowerup(e.x, e.y);
+}
+
+function getInput() {
+  let x = 0, y = 0;
+  if (keys.arrowup || keys.w) y -= 1;
+  if (keys.arrowdown || keys.s) y += 1;
+  if (keys.arrowleft || keys.a) x -= 1;
+  if (keys.arrowright || keys.d) x += 1;
+  x += touchVec.x; y += touchVec.y;
+  const len = Math.hypot(x, y);
+  if (len > 1) { x /= len; y /= len; }
+  return { x, y, fire: !!keys.space || touchFiring || mouseFiring };
+}
+
+function update(dt) {
+  elapsed += dt;
+  if (bannerTimer > 0) bannerTimer -= dt;
+
+  // Continuous real submarine descent (meters) — pauses while fighting a Boss!
+  if (!boss) {
+    depth += (26 + level * 4) * dt;
+    score += 5 * dt;
+  }
+  updateTrench(dt);
+
+  const wallDeath = player.update(dt, getInput());
+  if (wallDeath) return endGame(wallDeath);
+
+  // Spawning & Boss arrival based on actual Depth (meters)
+  if (!boss && !bossPending) {
+    spawnCd -= dt;
+    if (spawnCd <= 0) spawnWave();
+    if (depth >= nextBossDepth) {
+      bossPending = true;
+      SFX.bossWarn();
+      showBanner('WARNING · APEX SIGNATURE', 'CLEAR REMAINING CONTACTS', '#ff5c5c', 2.0);
+    }
+  }
+  if (bossPending && !boss && enemies.length === 0) {
+    boss = new Boss(level);
+    bossPending = false;
+    SFX.bossWarn();
+    showBanner(boss.meta.name, boss.meta.tip.toUpperCase(), boss.meta.accent, 2.8);
+  }
+
+  for (const b of bullets) b.update(dt);
+  bullets = bullets.filter(b => !b.dead);
+  for (const e of enemies) e.update(dt, player);
+  enemies = enemies.filter(e => !e.dead);
+  for (const p of powerups) p.update(dt);
+  powerups = powerups.filter(p => !p.dead);
+
+  if (boss) {
+    boss.update(dt, player);
+    if (boss.phase === 'dying') {
+      boss.deathTimer -= dt;
+      if (chance(0.55)) spawnBurst(boss.x + rand(-48, 48), boss.y + rand(-48, 48), boss.meta.accent, 5, 220);
+      if (boss.deathTimer <= 0) {
+        bossesSlain++;
+        const bounty = 800 + level * 250;
+        score += bounty;
+        spawnBurst(boss.x, boss.y, boss.meta.accent, 55, 280);
+        spawnFloat(boss.x, boss.y, `APEX SLAIN +${bounty}`, '#ffbe3d', 20);
+        // Reward guaranteed hull repair cell on boss kill
+        powerups.push(new PowerUp('health', boss.x, boss.y));
+        screenShake = 18;
+        level++;
+        nextBossDepth = Math.floor(depth) + 600 + level * 80;
+        boss = null;
+        const z = ZONES[(level - 1) % ZONES.length];
+        showBanner(`ZONE ${level} · ${z.name}`, 'PRESSURE INCREASING', z.vein, 2.5);
+      }
+    }
+  }
+
+  // Player bullets vs Enemies & Boss (weak point vs armor deflection!)
+  for (const b of bullets) {
+    if (b.side !== 'player' || b.dead) continue;
+    for (const e of enemies) {
+      if (e.dead) continue;
+      if (circleHit(b.x, b.y, b.r, e.x, e.y, e.r)) {
+        b.dead = true;
+        if (e.hit(b.dmg)) awardKill(e);
+        else { SFX.hit(); spawnBurst(b.x, b.y, e.color, 5, 130); }
+        break;
+      }
+    }
+    if (!b.dead && boss && boss.phase === 'fight') {
+      const wx = boss.x + boss.weakLocalX, wy = boss.y + boss.weakLocalY;
+      if (circleHit(b.x, b.y, b.r + 2, wx, wy, boss.weakR + 3)) {
+        b.dead = true;
+        boss.hitWeak(b.dmg);
+        spawnBurst(b.x, b.y, boss.meta.accent, 7, 170);
+      } else if (circleHit(b.x, b.y, b.r, boss.x, boss.y, boss.r * 0.82)) {
+        // Visibly ricochet off armored shell so weak-point mechanic is unmistakable!
+        b.dead = true;
+        SFX.armorClank();
+        spawnBurst(b.x, b.y, '#8fa8b5', 4, 110);
+        spawnRing(b.x, b.y, '#8fa8b5', 14, 0.2);
+      }
+    }
+  }
+
+  // Enemy bullets & bodies vs Player
+  for (const b of bullets) {
+    if (b.side !== 'enemy' || b.dead) continue;
+    if (circleHit(b.x, b.y, b.r, player.x, player.y, player.r * 0.72)) {
+      b.dead = true;
+      if (player.hit(1)) return endGame('HULL BREACHED');
+    }
+  }
+  for (const e of enemies) {
+    if (circleHit(e.x, e.y, e.r * 0.78, player.x, player.y, player.r * 0.72)) {
+      e.hit(99);
+      if (player.hit(1)) return endGame('CREATURE COLLISION');
+    }
+  }
+  if (boss && boss.phase === 'fight' && circleHit(boss.x, boss.y, boss.r * 0.72, player.x, player.y, player.r * 0.72)) {
+    if (player.hit(1)) return endGame('CRUSHED BY APEX');
+  }
+
+  // Pickups
+  for (const p of powerups) {
+    if (circleHit(p.x, p.y, p.r + 4, player.x, player.y, player.r + 2)) {
+      p.dead = true;
+      SFX.pickup();
+      const pm = PICKUP_META[p.kind];
+      if (p.kind === 'health') player.hull = Math.min(player.hullMax, player.hull + 1);
+      else if (p.kind === 'spread') { player.weapon = 'spread'; player.weaponTimer = 10; }
+      else if (p.kind === 'shield') { player.shield = 7.5; }
+      else if (p.kind === 'overclock') { player.overclockTimer = 8; player.sonarCd = 0; }
+      spawnRing(p.x, p.y, pm.color, 38);
+      spawnFloat(p.x, p.y - 16, pm.label, pm.color, 13);
+    }
+  }
+
+  // FX updates
+  for (let i = fxParticles.length - 1; i >= 0; i--) {
+    const f = fxParticles[i];
+    f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 0.94; f.vy *= 0.94; f.life -= dt;
+    if (f.life <= 0) fxParticles.splice(i, 1);
+  }
+  for (let i = rings.length - 1; i >= 0; i--) {
+    rings[i].life -= dt;
+    if (rings[i].life <= 0) rings.splice(i, 1);
+  }
+  for (let i = floats.length - 1; i >= 0; i--) {
+    floats[i].y -= 34 * dt; floats[i].life -= dt;
+    if (floats[i].life <= 0) floats.splice(i, 1);
+  }
+  if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 36);
+}
+
+function drawHUD() {
+  // Top-Left: Hull + Sonar Charge + Active Buffs (Zero overlap!)
+  ctx.save();
+  ctx.translate(16, 14);
+  ctx.fillStyle = 'rgba(0, 10, 18, 0.72)';
+  ctx.strokeStyle = 'rgba(43, 233, 214, 0.25)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(0, 0, 178, 52, 7); ctx.fill(); ctx.stroke();
+
+  ctx.font = '700 10px "Segoe UI", sans-serif';
+  ctx.fillStyle = '#7ab5ad';
+  ctx.fillText('HULL', 10, 14);
+  for (let i = 0; i < player.hullMax; i++) {
+    ctx.fillStyle = i < player.hull ? (player.hull <= 1 ? '#ff5c5c' : '#2be9d6') : 'rgba(43,233,214,0.16)';
+    ctx.fillRect(50 + i * 23, 6, 17, 9);
+  }
+
+  // Sonar Pulse Gauge
+  const sRatio = 1 - (player.sonarCd / player.sonarMaxCd);
+  ctx.fillStyle = sRatio >= 1 ? '#2be9d6' : '#7ab5ad';
+  ctx.fillText(sRatio >= 1 ? 'SONAR [E]' : 'SONAR', 10, 38);
+  ctx.fillStyle = 'rgba(43,233,214,0.14)';
+  ctx.fillRect(68, 30, 98, 8);
+  ctx.fillStyle = sRatio >= 1 ? '#2be9d6' : '#1b7a75';
+  ctx.fillRect(68, 30, 98 * sRatio, 8);
+
+  // Active timed buff pills below Hull card
+  let by = 66;
+  ctx.font = '700 11px "Segoe UI", sans-serif';
+  if (player.weapon === 'spread') {
+    ctx.fillStyle = '#ff9ecb'; ctx.fillText(`SPREAD ${Math.ceil(player.weaponTimer)}s`, 6, by); by += 15;
+  }
+  if (player.shield > 0) {
+    ctx.fillStyle = '#7fd8ff'; ctx.fillText(`SHIELD ${Math.ceil(player.shield)}s`, 6, by); by += 15;
+  }
+  if (player.overclockTimer > 0) {
+    ctx.fillStyle = '#7fffb0'; ctx.fillText(`OVERCLOCK ${Math.ceil(player.overclockTimer)}s`, 6, by);
+  }
+  ctx.restore();
+
+  // Top-Center: Depth + Zone + Next Apex Distance (hidden when Boss bar is shown)
+  if (!boss) {
+    const z = ZONES[(level - 1) % ZONES.length];
+    const rem = Math.max(0, Math.ceil(nextBossDepth - depth));
+    ctx.save();
+    ctx.translate(W / 2, 14);
+    ctx.fillStyle = 'rgba(0, 10, 18, 0.72)';
+    ctx.strokeStyle = 'rgba(43, 233, 214, 0.25)';
+    ctx.beginPath(); ctx.roundRect(-118, 0, 236, 36, 99); ctx.fill(); ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.font = '700 12px "Segoe UI", sans-serif';
+    ctx.fillStyle = z.vein;
+    ctx.fillText(`DEPTH ${Math.floor(depth)}m · ZONE ${level}`, 0, 15);
+    ctx.font = '600 10px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#9cdad2';
+    ctx.fillText(rem > 0 ? `${z.name} · APEX IN ${rem}m` : 'APEX PREDATOR INCOMING!', 0, 29);
+    ctx.restore();
+  }
+
+  // Top-Right (shifted cleanly left of Mute/Pause buttons at all viewport widths): Score & Combo
+  ctx.save();
+  ctx.textAlign = 'right';
+  ctx.font = '800 20px "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffbe3d';
+  ctx.fillText(Math.floor(score).toLocaleString(), W - 134, 30);
+  ctx.font = '600 10.5px "Segoe UI", sans-serif';
+  const mult = Math.min(5, 1 + Math.floor(combo / 4) * 0.5);
+  ctx.fillStyle = mult > 1 ? '#2be9d6' : '#7ab5ad';
+  ctx.fillText(combo > 1 ? `SCORE · COMBO ${combo} (${mult.toFixed(1)}x)` : 'SCORE', W - 134, 44);
+  ctx.restore();
+}
+
+function render(dt) {
+  ctx.save();
+  if (screenShake > 0) ctx.translate(rand(-screenShake, screenShake) * 0.35, rand(-screenShake, screenShake) * 0.35);
+
+  drawBackground(state === 'playing' ? dt : dt * 0.35);
+
+  if (state === 'playing' || state === 'paused') {
+    drawTrenchWalls();
+    for (const p of powerups) p.draw();
+    for (const e of enemies) e.draw();
+    if (boss) boss.draw();
+    for (const b of bullets) b.draw();
+
+    for (const f of fxParticles) {
+      ctx.globalAlpha = clamp(f.life / f.max, 0, 1);
+      ctx.fillStyle = f.color;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    for (const r of rings) {
+      const t = 1 - r.life / r.max;
+      ctx.globalAlpha = 1 - t;
+      ctx.strokeStyle = r.color; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(r.x, r.y, r.r + t * (r.maxR - r.r), 0, 6.283); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    player.draw();
+
+    // Floating combat popups
+    ctx.textAlign = 'center';
+    for (const fl of floats) {
+      ctx.globalAlpha = clamp(fl.life / fl.max, 0, 1);
+      ctx.font = `700 ${fl.size}px "Segoe UI", sans-serif`;
+      ctx.fillStyle = fl.color;
+      ctx.fillText(fl.text, fl.x, fl.y);
+    }
+    ctx.globalAlpha = 1;
+
+    drawHUD();
+
+    if (bannerTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = clamp(bannerTimer, 0, 1);
+      ctx.textAlign = 'center';
+      ctx.font = '800 26px "Segoe UI", sans-serif';
+      ctx.fillStyle = bannerColor;
+      ctx.fillText(bannerMain, W / 2, H * 0.32);
+      ctx.font = '600 12px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#d4f7f2';
+      ctx.fillText(bannerSub, W / 2, H * 0.32 + 22);
+      ctx.restore();
+    }
+  }
+
+  ctx.restore();
+}
+
+function endGame(reason) {
+  state = 'over';
+  hudBtns.classList.add('hidden');
+  overReason.textContent = reason;
+  const sc = Math.floor(score), dp = Math.floor(depth);
+  document.getElementById('goScore').textContent = sc.toLocaleString();
+  document.getElementById('goDepth').textContent = dp + 'm';
+  document.getElementById('goBosses').textContent = bossesSlain;
+  const isNew = saveRecords(sc, dp);
+  bestLine.textContent = isNew
+    ? `✦ NEW HIGH SCORE! · DEEPEST ${records.depth}m ✦`
+    : `BEST SCORE ${records.score.toLocaleString()} · DEEPEST ${records.depth}m`;
+  showOnly(overScreen);
+}
+
+function showOnly(el) {
+  [titleScreen, howScreen, pauseScreen, overScreen].forEach(s => s.classList.add('hidden'));
+  if (el) el.classList.remove('hidden');
+}
+
+function startGame() {
+  SFX.init();
+  resetGame();
+  state = 'playing';
+  showOnly(null);
+  hudBtns.classList.remove('hidden');
+}
+
+function togglePause() {
+  if (state === 'playing') { state = 'paused'; showOnly(pauseScreen); }
+  else if (state === 'paused') { state = 'playing'; showOnly(null); }
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('retryBtn').addEventListener('click', startGame);
+document.getElementById('howBtn').addEventListener('click', () => showOnly(howScreen));
+document.getElementById('backBtn').addEventListener('click', () => showOnly(titleScreen));
+document.getElementById('resumeBtn').addEventListener('click', togglePause);
+document.getElementById('pauseBtn').addEventListener('click', togglePause);
+document.getElementById('muteBtn').addEventListener('click', () => { SFX.init(); SFX.toggleMute(); });
+document.getElementById('quitBtn').addEventListener('click', () => { state = 'title'; hudBtns.classList.add('hidden'); showOnly(titleScreen); });
+document.getElementById('menuBtn').addEventListener('click', () => { state = 'title'; hudBtns.classList.add('hidden'); showOnly(titleScreen); });
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  worldTime += dt;
+  if (state === 'playing') update(dt);
+  render(dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
